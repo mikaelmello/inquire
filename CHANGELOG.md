@@ -4,7 +4,9 @@
 
 ## [Unreleased] <!-- ReleaseDate -->
 
-- No changes since the latest release below.
+### Fixes
+
+- Fixed Ctrl+C (`OperationInterrupted`) leaving the cursor inside the prompt frame, so the next output overwrites the help line when the prompt is at the bottom of the terminal. Interrupt now finishes the frame with a newline, the same way Esc (`OperationCanceled`) does, without rendering the `<canceled>` indicator (thanks @pronebird for reporting in #362!)
 
 ## [0.9.5] - 2026-11-15
 

@@ -534,16 +534,18 @@ fn ctrl_c_interrupts_prompt() -> InquireResult<()> {
         "Error message was not the expected one"
     );
 
-    assert_eq!(
-        1,
-        backend.frames.len(),
-        "Only an initial frame should have been rendered",
-    );
-
     let final_frame = backend.frames().last().unwrap();
     assert!(
         final_frame.has_token(&Token::Prompt("Question".into())),
         "Final frame did not contain the expected prompt token"
+    );
+    assert!(
+        final_frame.has_token(&Token::PromptEnd),
+        "Interrupt should finish the frame the same way cancel does"
+    );
+    assert!(
+        !final_frame.has_token(&Token::CanceledPrompt("Question".into())),
+        "Interrupt should not render the canceled indicator"
     );
 
     Ok(())
