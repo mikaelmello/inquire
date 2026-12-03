@@ -20,7 +20,8 @@ where
     Submit,
     /// Cancels the prompt execution with a graceful shutdown.
     Cancel,
-    /// Interrupts the prompt execution without a graceful shutdown.
+    /// Interrupts the prompt execution. The frame is finished with a newline,
+    /// like cancel, without rendering the canceled-prompt indicator.
     Interrupt,
     /// Specialized actions according to the prompt type.
     Inner(I),

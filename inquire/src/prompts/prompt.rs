@@ -150,7 +150,16 @@ where
 
                         ActionResult::NeedsRedraw
                     }
-                    Action::Interrupt => return Err(InquireError::OperationInterrupted),
+                    Action::Interrupt => {
+                        // Finish the frame with a trailing newline, as cancel does,
+                        // so the terminal scrolls when the prompt is on the last row.
+                        // Cursor-down in Drop does not scroll. Keep the prompt
+                        // contents instead of drawing the canceled indicator.
+                        backend.frame_setup()?;
+                        self.render(backend)?;
+                        backend.frame_finish(true)?;
+                        return Err(InquireError::OperationInterrupted);
+                    }
                     Action::Inner(inner_action) => self.handle(inner_action)?,
                 };
             }
@@ -163,5 +172,103 @@ where
         backend.frame_finish(true)?;
 
         Ok(final_answer)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::VecDeque;
+
+    use crate::{
+        terminal::test::{MockTerminal, MockTerminalToken},
+        ui::{Backend, Key, KeyModifiers, RenderConfig},
+        InquireError, Text,
+    };
+
+    /// A finished frame writes one `\n` per `\r`: the line breaks between rows,
+    /// plus the trailing newline from `frame_finish(true)`. An in-progress frame
+    /// writes one fewer newline. Cursor-down does not scroll on the last row, so
+    /// that trailing newline is what leaves the cursor below the prompt.
+    fn last_frame_closed_with_newline(tokens: &[MockTerminalToken]) -> bool {
+        let mut frames = Vec::new();
+        let mut frame_start = None;
+        for (index, token) in tokens.iter().enumerate() {
+            match token {
+                MockTerminalToken::CursorHide => frame_start = Some(index),
+                MockTerminalToken::CursorShow => {
+                    if let Some(start) = frame_start.take() {
+                        frames.push(start..=index);
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        let Some(frame) = frames.last() else {
+            return false;
+        };
+
+        let mut carriage_returns = 0usize;
+        let mut newlines = 0usize;
+        for token in &tokens[frame.clone()] {
+            if let MockTerminalToken::Text(text) = token {
+                if text.content == "\r" {
+                    carriage_returns += 1;
+                } else if text.content == "\n" {
+                    newlines += 1;
+                }
+            }
+        }
+
+        carriage_returns > 0 && newlines == carriage_returns
+    }
+
+    #[test]
+    fn ctrl_c_finishes_frame_with_newline() {
+        let help = "this help line must not be overwritten";
+        let mut output = VecDeque::new();
+        let result = {
+            let terminal = MockTerminal::new(&mut output);
+            let mut backend = Backend::new(
+                std::iter::once(Key::Char('c', KeyModifiers::CONTROL)),
+                terminal,
+                RenderConfig::default(),
+            )
+            .unwrap();
+
+            Text::new("Name:")
+                .with_help_message(help)
+                .prompt_with_backend(&mut backend)
+        };
+
+        assert!(
+            matches!(result, Err(InquireError::OperationInterrupted)),
+            "expected OperationInterrupted, got {:?}",
+            result
+        );
+
+        let help_rendered = output.iter().any(|token| {
+            matches!(
+                token,
+                MockTerminalToken::Text(text) if text.content.contains(help)
+            )
+        });
+        assert!(help_rendered, "help line was not rendered");
+
+        let rendered_canceled = output.iter().any(|token| {
+            matches!(
+                token,
+                MockTerminalToken::Text(text) if text.content.contains("<canceled>")
+            )
+        });
+        assert!(
+            !rendered_canceled,
+            "interrupt should not render the canceled indicator"
+        );
+
+        assert!(
+            last_frame_closed_with_newline(output.make_contiguous()),
+            "Ctrl+C should finish the frame with a trailing newline, like Esc"
+        );
     }
 }
