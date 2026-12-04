@@ -134,7 +134,7 @@ impl FrameState {
         // CR LF is a single cluster
         if let Some(before_newline) = grapheme.strip_suffix('\n') {
             self.current_styled.content.push_str(before_newline);
-            self.finish_line();
+            self.finish_line(true);
             return;
         }
 
@@ -146,7 +146,7 @@ impl FrameState {
         if grapheme == "\t" {
             if remaining_width_space == 0 {
                 // a full row has no room for the tab, it starts the next one
-                self.finish_line();
+                self.finish_line(false);
             }
 
             let tab_width =
@@ -162,7 +162,7 @@ impl FrameState {
 
         if grapheme_width > remaining_width_space {
             // the grapheme will (probably) not fit into the current line
-            self.finish_line();
+            self.finish_line(false);
         }
 
         self.current_line_width = self.current_line_width.saturating_add(grapheme_width);
@@ -202,7 +202,7 @@ impl FrameState {
     }
 
     pub fn finish(&mut self) {
-        self.finish_line();
+        self.finish_line(false);
     }
 
     pub fn resize_if_needed(&mut self, new_size: TerminalSize) {
@@ -215,17 +215,20 @@ impl FrameState {
             for styled in row.get_content() {
                 new_state.write(styled);
             }
-            new_state.finish_line();
+            new_state.finish_line(true);
         }
         for styled in &self.current_line {
             new_state.write(styled);
         }
-        new_state.finish_line();
+        new_state.finish_line(false);
 
         *self = new_state;
     }
 
-    fn finish_line(&mut self) {
+    /// Ends the current row. An empty row is only kept when `keep_empty` is
+    /// set, which is the case for an explicit newline, so that blank lines
+    /// survive but wrapping and finishing a frame never add one.
+    fn finish_line(&mut self, keep_empty: bool) {
         let current_styled = std::mem::take(&mut self.current_styled);
         self.current_styled.style = current_styled.style;
 
@@ -236,7 +239,7 @@ impl FrameState {
         let hasher = std::mem::take(&mut self.current_line_hasher);
         let content = std::mem::take(&mut self.current_line);
 
-        if content.is_empty() {
+        if content.is_empty() && !keep_empty {
             return;
         }
 
@@ -569,6 +572,29 @@ mod test {
         terminal.match_text("\r");
         terminal.match_text("\n");
         terminal.match_text("\x1b[1;31mWhat\x1b[0m is your name?");
+
+        Ok(())
+    }
+
+    #[test]
+    fn blank_lines_are_kept() -> InquireResult<()> {
+        let mut output = VecDeque::new();
+        let terminal = MockTerminal::new(&mut output).with_size(TerminalSize::default());
+        let mut renderer = FrameRenderer::new(terminal)?;
+
+        renderer.start_frame()?;
+        renderer.write("a\n\n\nb")?;
+        renderer.finish_current_frame(false)?;
+
+        let terminal = &mut renderer.terminal;
+
+        terminal.match_text("a");
+        for _ in 0..3 {
+            terminal.match_text("\r");
+            terminal.match_text("\n");
+        }
+        terminal.match_text("b");
+        terminal.match_text("\r");
 
         Ok(())
     }
