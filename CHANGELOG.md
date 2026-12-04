@@ -4,7 +4,9 @@
 
 ## [Unreleased] <!-- ReleaseDate -->
 
-- No changes since the latest release below.
+### Fixes
+
+- Fixed blank lines in rendered content, such as option labels ending in newlines, being dropped (thanks @pronebird for reporting in #285!)
 
 ## [0.9.5] - 2026-11-15
 
