@@ -110,6 +110,21 @@ fn starting_cursor_is_respected() {
 }
 
 #[test]
+fn out_of_range_starting_cursor_is_invalid() {
+    let mut backend = fake_backend(vec![Key::Enter]);
+
+    let result = MultiSelect::new("Question", vec![1, 2, 3])
+        .with_page_size(2)
+        .with_starting_cursor(3)
+        .prompt_with_backend(&mut backend);
+
+    assert!(matches!(
+        result,
+        Err(crate::InquireError::InvalidConfiguration(_))
+    ));
+}
+
+#[test]
 fn naive_assert_fuzzy_match_as_default_scorer() {
     let mut backend = fake_backend(vec![
         Key::Char('w', KeyModifiers::NONE),

@@ -4,7 +4,9 @@
 
 ## [Unreleased] <!-- ReleaseDate -->
 
-- No changes since the latest release below.
+### Fixes
+
+- Return an invalid configuration error instead of panicking when a `MultiSelect` starting cursor is outside the option list.
 
 ## [0.9.5] - 2026-11-15
 
