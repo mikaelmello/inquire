@@ -41,6 +41,14 @@ where
                 "Available options can not be empty".into(),
             ));
         }
+
+        if mso.starting_cursor >= mso.options.len() {
+            return Err(InquireError::InvalidConfiguration(format!(
+                "Starting cursor index {} is out-of-bounds for length {} of options",
+                mso.starting_cursor,
+                mso.options.len()
+            )));
+        }
         if let Some(default) = &mso.default {
             for i in default {
                 if i >= &mso.options.len() {
