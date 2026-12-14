@@ -341,6 +341,12 @@ enum Color {
     Blue,
 }
 
+impl std::fmt::Display for Color {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:?}", self)
+    }
+}
+
 fn main() -> InquireResult<()> {
     let color = Color::select("Choose a color:").prompt()?;
     println!("Selected: {}", color);
@@ -397,6 +403,12 @@ enum Color {
     Red,
     Green,
     Blue,
+}
+
+impl std::fmt::Display for Color {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:?}", self)
+    }
 }
 
 fn main() -> InquireResult<()> {
@@ -510,14 +522,19 @@ If your type `T` does not satisfy these constraints, you can always manually ins
 ```rust
 let amount_prompt: CustomType<chrono::NaiveDate> = CustomType {
     message: "When will you travel?",
+    starting_input: None,
     formatter: &|val| val.format("%d/%m/%Y").to_string(),
+    default_value_formatter: &|val| val.format("%d/%m/%Y").to_string(),
     default: None,
+    validators: vec![],
+    placeholder: None,
     error_message: "Please type a valid date in the expected format.".into(),
     help_message: "The date should be in the dd/mm/yyyy format.".into(),
     parser: &|i| match chrono::NaiveDate::parse_from_str(i, "%d/%m/%Y") {
         Ok(val) => Ok(val),
         Err(_) => Err(()),
     },
+    render_config: RenderConfig::default(),
 };
 ```
 

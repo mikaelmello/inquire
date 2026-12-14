@@ -4,7 +4,9 @@
 
 ## [Unreleased] <!-- ReleaseDate -->
 
-- No changes since the latest release below.
+### Documentation
+
+- Fixed README examples that did not compile: the `Selectable` derive examples now implement `Display` for the enum, and the manual `CustomType` example sets all of the struct's fields.
 
 ## [0.9.5] - 2026-11-15
 
