@@ -4,7 +4,9 @@
 
 ## [Unreleased] <!-- ReleaseDate -->
 
-- No changes since the latest release below.
+### Features
+
+- Added `Select::prompt_with_auto_select()` to submit without Enter when a filter edit leaves a nonempty filter with exactly one match across all pages (#341).
 
 ## [0.9.5] - 2026-11-15
 

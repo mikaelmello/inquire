@@ -23,6 +23,7 @@ pub struct SelectPrompt<'a, T> {
     help_message: Option<&'a str>,
     cursor_index: usize,
     input: Option<Input>,
+    auto_select: bool,
     scorer: Scorer<'a, T>,
     sorter: Sorter<'a>,
     formatter: OptionFormatter<'a, T>,
@@ -32,7 +33,7 @@ impl<'a, T> SelectPrompt<'a, T>
 where
     T: Display,
 {
-    pub fn new(so: Select<'a, T>) -> InquireResult<Self> {
+    pub fn new(so: Select<'a, T>, auto_select: bool) -> InquireResult<Self> {
         if so.options.is_empty() {
             return Err(InquireError::InvalidConfiguration(
                 "Available options can not be empty".into(),
@@ -66,6 +67,7 @@ where
             help_message: so.help_message,
             cursor_index: so.starting_cursor,
             input,
+            auto_select,
             scorer: so.scorer,
             sorter: so.sorter,
             formatter: so.formatter,
@@ -207,7 +209,11 @@ where
                     let result = input.handle(input_action);
 
                     if let InputActionResult::ContentChanged = result {
+                        let has_filter = !input.content().is_empty();
                         self.run_scorer();
+                        if self.auto_select && has_filter && self.scored_options.len() == 1 {
+                            return Ok(ActionResult::Submit);
+                        }
                     }
 
                     result.into()

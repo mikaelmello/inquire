@@ -7,6 +7,9 @@ use super::action::{Action, InnerAction};
 /// Represents the result of an action on the prompt.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ActionResult {
+    /// Attempt to submit the current answer before reading another key.
+    Submit,
+
     /// The action resulted in a state change that requires the prompt to be
     /// re-rendered.
     NeedsRedraw,
@@ -19,6 +22,7 @@ pub enum ActionResult {
 impl ActionResult {
     pub fn merge(self, other: Self) -> Self {
         match (self, other) {
+            (Self::Submit, _) | (_, Self::Submit) => Self::Submit,
             (Self::NeedsRedraw, _) | (_, Self::NeedsRedraw) => Self::NeedsRedraw,
             (Self::Clean, Self::Clean) => Self::Clean,
         }
@@ -132,12 +136,7 @@ where
 
             if let Some(action) = action {
                 last_handle = match action {
-                    Action::Submit => {
-                        if let Some(answer) = self.submit()? {
-                            break answer;
-                        }
-                        ActionResult::NeedsRedraw
-                    }
+                    Action::Submit => ActionResult::Submit,
                     Action::Cancel => {
                         let pre_cancel_result = self.pre_cancel()?;
 
@@ -153,6 +152,13 @@ where
                     Action::Interrupt => return Err(InquireError::OperationInterrupted),
                     Action::Inner(inner_action) => self.handle(inner_action)?,
                 };
+
+                if last_handle == ActionResult::Submit {
+                    if let Some(answer) = self.submit()? {
+                        break answer;
+                    }
+                    last_handle = ActionResult::NeedsRedraw;
+                }
             }
         };
 
