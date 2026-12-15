@@ -4,7 +4,7 @@ use crate::{
     terminal::test::match_text,
     test::fake_backend,
     ui::{Key, KeyModifiers},
-    Select,
+    InquireError, Select,
 };
 
 #[test]
@@ -18,7 +18,7 @@ fn closure_formatter() {
 
     let ans = Select::new("Question", options)
         .with_formatter(formatter)
-        .prompt_with_backend(&mut backend)
+        .prompt_with_backend(&mut backend, false)
         .unwrap();
 
     assert_eq!(ListOption::new(1, 2), ans);
@@ -38,7 +38,7 @@ fn enter_arrow_on_empty_list_does_not_panic() {
     let options = vec![1, 2, 3];
 
     let ans = Select::new("Question", options)
-        .prompt_with_backend(&mut backend)
+        .prompt_with_backend(&mut backend, false)
         .unwrap();
 
     assert_eq!(ListOption::new(2, 3), ans);
@@ -60,7 +60,7 @@ fn down_arrow_on_empty_list_does_not_panic() {
     let options = vec![1, 2, 3];
 
     let ans = Select::new("Question", options)
-        .prompt_with_backend(&mut backend)
+        .prompt_with_backend(&mut backend, false)
         .unwrap();
 
     assert_eq!(ListOption::new(0, 1), ans);
@@ -75,7 +75,7 @@ fn starting_cursor_is_respected() {
 
     let ans = Select::new("Question", options)
         .with_starting_cursor(2)
-        .prompt_with_backend(&mut backend)
+        .prompt_with_backend(&mut backend, false)
         .unwrap();
 
     assert_eq!(ListOption::new(2, 3), ans);
@@ -106,7 +106,7 @@ fn naive_assert_fuzzy_match_as_default_scorer() {
     ];
 
     let ans = Select::new("Question", options)
-        .prompt_with_backend(&mut backend)
+        .prompt_with_backend(&mut backend, false)
         .unwrap();
 
     assert_eq!(ListOption::new(2, "Strawberry"), ans);
@@ -138,7 +138,7 @@ fn chars_do_not_affect_prompt_without_filtering() {
 
     let ans = Select::new("Question", options)
         .without_filtering()
-        .prompt_with_backend(&mut backend)
+        .prompt_with_backend(&mut backend, false)
         .unwrap();
 
     assert_eq!(ListOption::new(0, "Banana"), ans);
@@ -172,7 +172,7 @@ fn first_option_renders_on_new_line_without_filtering() {
         let mut backend = Backend::new(input_reader, terminal, render_config).unwrap();
         let _ans = Select::new("Select rating", options)
             .without_filtering()
-            .prompt_with_backend(&mut backend)
+            .prompt_with_backend(&mut backend, false)
             .unwrap();
     }
 
@@ -208,4 +208,70 @@ fn ansi_escape_codes_do_not_affect_matching_visible_text() {
     assert!(score("app", colored).is_some());
     assert_eq!(score("app", plain), score("app", colored));
     assert_eq!(score("Apple", plain), score("Apple", colored));
+}
+
+#[test]
+fn auto_select_submits_the_only_match_without_enter() {
+    let mut backend = fake_backend(Key::char_keys_from_str("car"));
+    let ans = Select::new("Question", vec!["cat", "dog", "car"])
+        .prompt_with_backend(&mut backend, true)
+        .unwrap();
+
+    assert_eq!(ListOption::new(2, "car"), ans);
+}
+
+#[test]
+fn auto_select_uses_the_custom_scorer_and_adjusted_cursor() {
+    let mut backend = fake_backend(Key::char_keys_from_str("x"));
+    let ans = Select::new("Question", vec!["cat", "dog", "car"])
+        .with_starting_cursor(2)
+        .with_reset_cursor(false)
+        .with_scorer(&|input, _, _, index| (input.is_empty() || index == 1).then_some(0))
+        .prompt_with_backend(&mut backend, true)
+        .unwrap();
+
+    assert_eq!(ListOption::new(1, "dog"), ans);
+}
+
+#[test]
+fn single_match_still_requires_enter_by_default() {
+    let mut keys = Key::char_keys_from_str("car");
+    keys.push(Key::Escape);
+    let mut backend = fake_backend(keys);
+    let result = Select::new("Question", vec!["cat", "dog", "car"])
+        .prompt_with_backend(&mut backend, false);
+
+    assert!(matches!(result, Err(InquireError::OperationCanceled)));
+}
+
+fn assert_auto_select_cancels(prompt: Select<'_, &str>, mut keys: Vec<Key>) {
+    keys.push(Key::Escape);
+    let mut backend = fake_backend(keys);
+    let result = prompt.prompt_with_backend(&mut backend, true);
+    assert!(matches!(result, Err(InquireError::OperationCanceled)));
+}
+
+#[test]
+fn auto_select_waits_for_a_single_match_across_all_pages() {
+    let prompt = Select::new("Question", vec!["cat", "dog", "car"]);
+    assert_auto_select_cancels(prompt.clone(), Key::char_keys_from_str("x"));
+    assert_auto_select_cancels(prompt.with_page_size(1), Key::char_keys_from_str("ca"));
+}
+
+#[test]
+fn auto_select_requires_a_nonempty_filter_edit() {
+    let options = vec!["cat", "dog", "car"];
+    let prompt = Select::new("Question", options).with_starting_filter_input("car");
+    assert_auto_select_cancels(prompt.clone(), vec![]);
+    assert_auto_select_cancels(
+        prompt,
+        vec![Key::Down(KeyModifiers::NONE), Key::Left(KeyModifiers::NONE)],
+    );
+
+    let single = Select::new("Question", vec!["cat"]);
+    assert_auto_select_cancels(
+        single.clone().with_starting_filter_input("c"),
+        vec![Key::Backspace],
+    );
+    assert_auto_select_cancels(single.without_filtering(), Key::char_keys_from_str("c"));
 }

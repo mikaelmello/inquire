@@ -346,6 +346,16 @@ where
         self.raw_prompt().map(|op| op.value)
     }
 
+    /// Like [`prompt`](Self::prompt), but automatically submits the only matching
+    /// option when the user edits the filter and leaves it nonempty.
+    ///
+    /// Matches are counted across all pages using the configured scorer. A
+    /// prefilled filter or cursor movement alone never triggers submission.
+    /// With filtering disabled, the user still needs to press Enter.
+    pub fn prompt_with_auto_select(self) -> InquireResult<T> {
+        self.raw_prompt_impl(true).map(|op| op.value)
+    }
+
     /// Parses the provided behavioral and rendering options and prompts
     /// the CLI user for input according to the defined rules.
     ///
@@ -389,15 +399,20 @@ where
     /// Returns a [`ListOption`](crate::list_option::ListOption) containing
     /// the index of the selection and the owned object selected by the user.
     pub fn raw_prompt(self) -> InquireResult<ListOption<T>> {
+        self.raw_prompt_impl(false)
+    }
+
+    fn raw_prompt_impl(self, auto_select: bool) -> InquireResult<ListOption<T>> {
         let (input_reader, terminal) = get_default_terminal()?;
         let mut backend = Backend::new(input_reader, terminal, self.render_config)?;
-        self.prompt_with_backend(&mut backend)
+        self.prompt_with_backend(&mut backend, auto_select)
     }
 
     pub(crate) fn prompt_with_backend<B: SelectBackend>(
         self,
         backend: &mut B,
+        auto_select: bool,
     ) -> InquireResult<ListOption<T>> {
-        SelectPrompt::new(self)?.prompt(backend)
+        SelectPrompt::new(self, auto_select)?.prompt(backend)
     }
 }
